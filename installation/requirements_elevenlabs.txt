@@ -1,0 +1,2 @@
+# Mode ElevenLabs (facultatif, payant, en ligne)
+elevenlabs==2.79.0

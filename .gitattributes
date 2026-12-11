@@ -1,0 +1,11 @@
+# Fins de ligne : Windows pour les scripts lancés par cmd et wscript, normalisées pour le reste
+* text=auto
+*.bat text eol=crlf
+*.vbs text eol=crlf
+
+# Binaires
+*.bgra binary
+*.onnx binary
+*.ico binary
+*.png binary
+*.woff2 binary

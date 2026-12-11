@@ -1,0 +1,42 @@
+# Environnement et caches
+.venv/
+__pycache__/
+*.pyc
+
+# Téléchargé par l'installateur ou au premier lancement
+agent-desktop/
+voix/
+
+# Données d'un utilisateur : elles vivent dans %APPDATA%\Argos, jamais ici
+.env
+*.log
+historique.jsonl
+memoire.md
+notes.md
+rappels.json
+point_matin.json
+profil.json
+jeton.txt
+credentials.json
+token_google.json
+/captures/
+Création d'Argos/
+
+# Développement : outils internes, inutiles pour utiliser Argos
+outils/
+
+# Résultats des tests et diagnostics (voir_donnees.txt contient le profil)
+tests/*.txt
+tests/derniere_requete.json
+tests/dump_requete.*
+
+# Documents personnels (hors projet)
+LinkedIn/
+
+# Documents et réglages pour Claude (Claude Code) : jamais publiés
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+.remember/
+.mcp.json
+a_coller_dans_claude.json

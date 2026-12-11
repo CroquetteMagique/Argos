@@ -1,0 +1,20 @@
+# Argos, mode local (testé avec Python 3.14 sous Windows 11, décembre 2026)
+python-dotenv==1.2.4
+numpy==2.5.5
+sounddevice==0.5.6
+keyboard==0.13.5
+psutil==7.2.2
+mss==10.2.0
+# Mot d'éveil « OK Argos »
+openwakeword==0.6.0
+onnxruntime==1.32.0
+# Écoute (Whisper) et voix (Piper hors ligne, Edge en ligne si choisie)
+faster-whisper==1.2.1
+piper-tts==1.8.0
+edge-tts==7.3.1
+av==19.0.2
+# Documents Word
+python-docx==1.2.0
+# Gmail et Google Agenda (facultatif, activé dans les réglages)
+google-api-python-client==2.202.0
+google-auth-oauthlib==1.5.0

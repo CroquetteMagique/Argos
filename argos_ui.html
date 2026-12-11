@@ -1,0 +1,1344 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Argos Panoptès</title>
+<link rel="icon" type="image/png" href="/argos.png">
+<meta name="argos-jeton" content="__ARGOS_JETON__">
+<style>
+  /* Polices servies par Argos lui-même : rien ne part vers Google Fonts */
+  @font-face { font-family: "Marcellus"; src: url("/polices/marcellus-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "Sora"; src: url("/polices/sora-300.woff2") format("woff2"); font-weight: 300; font-display: swap; }
+  @font-face { font-family: "Sora"; src: url("/polices/sora-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "Sora"; src: url("/polices/sora-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+
+  /* Plumage de paon, la nuit : un fond indigo profond et trois reflets irisés
+     (sarcelle quand il écoute, violet quand il réfléchit, or quand il parle) */
+  :root {
+    --panel: 380px;
+    --ink: #050a1c;            /* fond */
+    --ink-2: #0c1636;
+    --surface: rgba(17, 27, 64, 0.62);
+    --surface-hi: rgba(32, 46, 100, 0.55);
+    --line: rgba(140, 162, 255, 0.14);
+    --line-hi: rgba(140, 162, 255, 0.3);
+    --teal: #2dd4bf;           /* il écoute */
+    --sapphire: #6d8bff;       /* actions */
+    --violet: #a78bfa;         /* il réfléchit */
+    --gold: #f4c76b;           /* il parle */
+    --rose: #fb7185;           /* éteindre, effacer */
+    --bronze: var(--rose);
+    --bone: #eef1fa;           /* texte */
+    --bone-dim: rgba(226, 231, 250, 0.68);
+    --bone-faint: rgba(226, 231, 250, 0.42);
+    --iri: linear-gradient(120deg, #2dd4bf 0%, #6d8bff 55%, #a78bfa 100%);
+    --r-card: 16px;
+    --r-ctl: 11px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background:
+      radial-gradient(60% 55% at 38% 42%, rgba(77, 96, 230, 0.22), transparent 70%),
+      radial-gradient(40% 40% at 70% 85%, rgba(45, 212, 191, 0.08), transparent 70%),
+      radial-gradient(35% 35% at 12% 10%, rgba(167, 139, 250, 0.10), transparent 70%),
+      linear-gradient(180deg, #060c22, var(--ink));
+    color: var(--bone);
+    font-family: "Sora", "Segoe UI", system-ui, sans-serif;
+    font-weight: 300;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  canvas.wakeable { cursor: pointer; }
+  button { font: inherit; }
+  :focus-visible { outline: 2px solid var(--sapphire); outline-offset: 2px; }
+
+  .brand { position: fixed; top: 26px; left: 34px; }
+  .brand h1 {
+    font-family: "Marcellus", Georgia, serif; font-weight: 400;
+    font-size: 30px; letter-spacing: 0.12em; line-height: 1.25; padding-bottom: 0.08em;
+    background: linear-gradient(120deg, #eef1fa 30%, #b9c6ff 70%, #c9b8ff);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+
+  /* --- Zone centrale --- */
+  .voice {
+    position: fixed; left: calc((100vw - var(--panel)) / 2); top: 77vh; transform: translateX(-50%);
+    width: min(640px, calc(100vw - var(--panel) - 48px)); text-align: center;
+  }
+  .state {
+    font-family: "Marcellus", Georgia, serif;
+    font-size: 23px; letter-spacing: 0.05em;
+    transition: color .6s ease;
+  }
+  .lines { margin-top: 12px; min-height: 76px; display: flex; flex-direction: column; gap: 8px; transition: opacity 1.2s ease; }
+  body.asleep .lines { opacity: 0.3; }
+  .line-user { font-size: 15px; color: var(--bone-faint); line-height: 1.5; }
+  .line-agent { font-size: 17px; color: var(--bone); line-height: 1.55; }
+  .line-agent .caret {
+    display: inline-block; width: 7px; height: 1em; margin-left: 3px; vertical-align: -0.12em;
+    background: var(--gold); opacity: .85; border-radius: 2px; animation: caret 1s steps(2) infinite;
+  }
+  @keyframes caret { 50% { opacity: 0; } }
+
+  .telemetry {
+    position: fixed; bottom: 24px; left: 34px; display: flex; flex-wrap: wrap; gap: 8px 22px;
+    max-width: calc(100vw - var(--panel) - 68px);
+    font-size: 12px; color: var(--bone-faint); font-variant-numeric: tabular-nums;
+  }
+  .telemetry b { color: var(--bone-dim); font-weight: 400; }
+  .meter { display: inline-block; width: 64px; height: 3px; border-radius: 3px; background: var(--line); vertical-align: middle; margin-left: 8px; position: relative; overflow: hidden; }
+  .meter i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--teal); border-radius: 3px; transition: width .08s linear; }
+  .meter.out i { background: var(--gold); }
+
+  .offline {
+    position: fixed; top: 28px; left: 50%; transform: translateX(-50%);
+    padding: 6px 12px; border-radius: 999px; background: rgba(251, 113, 133, 0.12);
+    font-size: 12px; color: var(--rose); opacity: 0; transition: opacity .4s;
+  }
+  .offline.show { opacity: 1; }
+
+  /* --- Panneau de droite --- */
+  .panel {
+    position: fixed; top: 0; right: 0; bottom: 0; width: var(--panel);
+    display: flex; flex-direction: column; gap: 14px;
+    padding: 26px 24px 22px;
+    background: linear-gradient(180deg, rgba(10, 18, 46, 0.78), rgba(6, 11, 30, 0.92));
+    border-left: 1px solid var(--line);
+    backdrop-filter: blur(14px);
+  }
+  .clock { text-align: right; }
+  .clock .time { font-family: "Marcellus", Georgia, serif; font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; }
+  .clock .date { font-size: 12px; color: var(--bone-dim); margin-top: 6px; }
+
+  .log-title { margin-top: 6px; font-size: 13px; font-weight: 500; color: var(--bone-dim); letter-spacing: 0.02em; }
+  .log {
+    flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px;
+    display: flex; flex-direction: column; gap: 10px;
+    scrollbar-width: thin; scrollbar-color: var(--line-hi) transparent;
+    mask-image: linear-gradient(180deg, transparent 0, #000 18px);
+  }
+  .msg { padding: 9px 12px; border-radius: 12px; background: rgba(226, 231, 250, 0.04); max-width: 92%; align-self: flex-end; }
+  .msg.agent { align-self: flex-start; background: var(--surface-hi); border: 1px solid var(--line); }
+  .msg .who { font-size: 11px; color: var(--bone-faint); margin-bottom: 3px; font-variant-numeric: tabular-nums; }
+  .msg .txt { font-size: 14px; line-height: 1.5; color: var(--bone-dim); }
+  .msg.agent .txt { color: var(--bone); }
+  .msg.action { align-self: stretch; max-width: none; background: none; padding: 2px 2px 2px 12px; border-left: 2px solid rgba(167, 139, 250, 0.5); border-radius: 0; }
+  .msg.action .txt { font-size: 12px; color: var(--bone-faint); }
+  .msg.divider { align-self: center; background: none; padding: 4px 0; font-size: 11px; color: var(--bone-faint); }
+  .msg.typing .txt { color: var(--bone-faint); font-style: italic; }
+  .empty { font-size: 13px; line-height: 1.6; color: var(--bone-dim); }
+  .empty b { color: var(--bone); font-weight: 400; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* Écrire à Argos */
+  .composer { display: flex; flex-direction: column; gap: 10px; }
+  .composer-box {
+    display: flex; align-items: flex-end; gap: 8px; padding: 6px 6px 6px 14px;
+    border-radius: 14px; border: 1px solid var(--line-hi); background: rgba(8, 14, 38, 0.8);
+    transition: border-color .2s, box-shadow .2s;
+  }
+  .composer-box:focus-within { border-color: var(--sapphire); box-shadow: 0 0 0 3px rgba(109, 139, 255, 0.18); }
+  .composer textarea {
+    flex: 1; resize: none; min-height: 34px; max-height: 140px; overflow-y: auto; padding: 7px 0;
+    border: 0; background: transparent; color: var(--bone); font: inherit; font-size: 14px; line-height: 1.45;
+    scrollbar-width: thin; scrollbar-color: var(--line-hi) transparent;
+  }
+  .composer textarea:focus { outline: none; }
+  .composer textarea::placeholder { color: var(--bone-faint); }
+  .send {
+    flex: none; width: 36px; height: 36px; border-radius: 10px; border: 0; cursor: pointer;
+    display: grid; place-items: center; background: var(--iri); color: #06102a;
+    transition: transform .15s, filter .15s;
+  }
+  .send:hover { filter: brightness(1.12); }
+  .send:active { transform: scale(0.94); }
+  .send svg { width: 18px; height: 18px; }
+  .switch { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--bone-dim); cursor: pointer; user-select: none; }
+  .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .switch .track { position: relative; width: 32px; height: 18px; border-radius: 999px; background: rgba(226, 231, 250, 0.16); transition: background .2s; flex: none; }
+  .switch .track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--bone); transition: transform .2s; }
+  .switch input:checked + .track { background: var(--sapphire); }
+  .switch input:checked + .track::after { transform: translateX(14px); }
+  .switch input:focus-visible + .track { outline: 2px solid var(--sapphire); outline-offset: 2px; }
+
+  /* État d'Argos */
+  .status { padding: 14px 16px; border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--line); }
+  .status-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .status-title { font-size: 13px; font-weight: 500; color: var(--bone); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; background: rgba(226, 231, 250, 0.08); color: var(--bone-dim); }
+  .pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--bone-faint); }
+  .pill[data-tone="ok"] { background: rgba(45, 212, 191, 0.12); color: var(--teal); }
+  .pill[data-tone="ok"] i { background: var(--teal); box-shadow: 0 0 8px var(--teal); }
+  .pill[data-tone="warn"] { background: rgba(251, 113, 133, 0.12); color: var(--rose); }
+  .pill[data-tone="warn"] i { background: var(--rose); }
+  .status .bar { height: 4px; margin-top: 12px; border-radius: 4px; background: rgba(226, 231, 250, 0.1); position: relative; overflow: hidden; }
+  .status .bar[hidden] { display: none; }
+  .status .bar i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--iri); border-radius: 4px; transition: width .6s ease; }
+  .status-list { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin-top: 12px; font-size: 12.5px; }
+  .status-list:empty { display: none; }
+  .status-list dt { color: var(--bone-faint); }
+  .status-list dd { color: var(--bone-dim); text-align: right; overflow-wrap: anywhere; }
+  .status .note { margin-top: 10px; font-size: 12px; line-height: 1.5; color: var(--bone-dim); }
+  .status .note[hidden] { display: none; }
+
+  /* Boutons du bas */
+  .panel-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .btn-act {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    height: 40px; padding: 0 14px; border-radius: var(--r-ctl); cursor: pointer;
+    border: 1px solid var(--line-hi); background: rgba(226, 231, 250, 0.05); color: var(--bone);
+    font-size: 13px; transition: background .15s, border-color .15s, color .15s;
+  }
+  .btn-act svg { width: 16px; height: 16px; flex: none; }
+  .btn-act:hover { background: rgba(109, 139, 255, 0.14); border-color: var(--sapphire); }
+  .btn-act.danger { color: #fda4af; border-color: rgba(251, 113, 133, 0.3); background: rgba(251, 113, 133, 0.06); }
+  .btn-act.danger:hover, .btn-act.danger.armed { background: rgba(251, 113, 133, 0.16); border-color: var(--rose); color: #fff; }
+
+  /* Réglages et premier lancement */
+  .rg {
+    position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 24px;
+    background: rgba(3, 6, 18, 0.7); backdrop-filter: blur(8px);
+  }
+  .rg[hidden] { display: none; }
+  .rg-carte {
+    width: min(720px, 100%); max-height: min(86vh, 820px); display: flex; flex-direction: column;
+    background: linear-gradient(180deg, #111b45, #080f2b); border: 1px solid var(--line-hi);
+    border-radius: 20px; box-shadow: 0 40px 100px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255,255,255,0.02) inset;
+    overflow: hidden;
+  }
+  .rg-carte::before { content: ""; height: 3px; background: var(--iri); flex: none; }
+  .rg-tete { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 22px 28px 0; }
+  .rg-tete h2 { font-family: "Marcellus", Georgia, serif; font-weight: 400; font-size: 26px; letter-spacing: 0.03em; }
+  .rg-etape { font-size: 12px; color: var(--bone-faint); font-variant-numeric: tabular-nums; }
+  .rg-fermer { background: none; border: 0; color: var(--bone-dim); font-size: 13px; cursor: pointer; padding: 6px 10px; border-radius: 8px; }
+  .rg-fermer:hover { color: var(--bone); background: rgba(226, 231, 250, 0.06); }
+  .rg-onglets { display: flex; flex-wrap: wrap; gap: 6px; padding: 16px 28px 14px; border-bottom: 1px solid var(--line); }
+  .rg-onglets button {
+    background: none; border: 1px solid transparent; border-radius: 999px; padding: 6px 13px;
+    font-size: 13px; color: var(--bone-dim); cursor: pointer;
+  }
+  .rg-onglets button:hover { color: var(--bone); background: rgba(226, 231, 250, 0.06); }
+  .rg-onglets button[aria-selected="true"] { color: var(--bone); background: rgba(109, 139, 255, 0.18); border-color: rgba(109, 139, 255, 0.45); }
+  .rg-corps { padding: 20px 28px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-hi) transparent; }
+  .rg-corps section[hidden] { display: none; }
+  .rg-corps h3 { font-family: "Marcellus", Georgia, serif; font-weight: 400; font-size: 18px; margin: 18px 0 8px; }
+  .rg-corps h3:first-child { margin-top: 0; }
+  .rg-corps p, .rg-corps li { font-size: 14px; line-height: 1.6; color: var(--bone-dim); max-width: 62ch; }
+  .rg-corps p + p { margin-top: 8px; }
+  .rg-corps ul { padding-left: 18px; margin-top: 6px; }
+  .rg-corps strong { color: var(--bone); font-weight: 400; }
+  .rg-corps code { font-size: 12.5px; color: var(--gold); word-break: break-all; }
+  .champ { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; max-width: 440px; }
+  .champ label { font-size: 13px; color: var(--bone); }
+  .champ small { font-size: 12px; color: var(--bone-faint); line-height: 1.5; }
+  .champ-ligne { display: flex; gap: 10px; align-items: center; }
+  .rg input[type="text"], .rg select, .rg textarea {
+    width: 100%; padding: 10px 12px; border-radius: var(--r-ctl); border: 1px solid var(--line-hi);
+    background: rgba(6, 11, 32, 0.85); color: var(--bone); font: inherit; font-size: 14px;
+  }
+  .rg textarea { min-height: 200px; resize: vertical; line-height: 1.5; }
+  .rg input:focus-visible, .rg select:focus-visible, .rg textarea:focus-visible {
+    outline: none; border-color: var(--sapphire); box-shadow: 0 0 0 3px rgba(109, 139, 255, 0.2);
+  }
+  .btn {
+    padding: 9px 18px; border-radius: var(--r-ctl); border: 1px solid var(--line-hi); background: rgba(226, 231, 250, 0.05);
+    color: var(--bone); font-size: 13px; cursor: pointer; white-space: nowrap; transition: background .15s, border-color .15s;
+  }
+  .btn:hover { border-color: var(--sapphire); background: rgba(109, 139, 255, 0.14); }
+  .btn.plein { background: var(--iri); border-color: transparent; color: #06102a; font-weight: 500; }
+  .btn.plein:hover { filter: brightness(1.1); background: var(--iri); }
+  .btn.danger { color: #fda4af; border-color: rgba(251, 113, 133, 0.3); }
+  .btn.danger:hover { border-color: var(--rose); background: rgba(251, 113, 133, 0.14); color: #fff; }
+  .diag { list-style: none; padding: 0 !important; margin-top: 10px; display: grid; gap: 8px; }
+  .diag li { display: grid; grid-template-columns: 14px 150px 1fr; gap: 10px; align-items: baseline; font-size: 13.5px; }
+  .diag .pt { width: 9px; height: 9px; border-radius: 50%; background: var(--bone-faint); transform: translateY(1px); }
+  .diag .ok .pt { background: var(--teal); box-shadow: 0 0 8px rgba(45, 212, 191, 0.6); }
+  .diag .moyen .pt { background: var(--gold); }
+  .diag .manque .pt { background: var(--rose); }
+  .diag .nom { color: var(--bone); }
+  .choix { display: grid; gap: 10px; margin-top: 12px; }
+  .choix label {
+    display: grid; grid-template-columns: 20px 1fr; gap: 4px 10px; align-items: start; padding: 12px 14px;
+    border: 1px solid var(--line); border-radius: 12px; cursor: pointer; background: rgba(226, 231, 250, 0.02);
+    transition: border-color .15s, background .15s;
+  }
+  .choix label:hover { border-color: var(--line-hi); }
+  .choix label:has(input:checked) { border-color: rgba(109, 139, 255, 0.55); background: rgba(109, 139, 255, 0.09); }
+  .choix input { accent-color: var(--sapphire); margin-top: 3px; }
+  .choix b { font-weight: 400; color: var(--bone); font-size: 14px; }
+  .choix span { grid-column: 2; font-size: 12.5px; color: var(--bone-dim); line-height: 1.5; }
+  .rg-pied { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 28px 22px;
+             border-top: 1px solid var(--line); }
+  .rg-pied .note { font-size: 12px; color: var(--bone-faint); }
+  .rg-pied .boutons { display: flex; gap: 10px; margin-left: auto; }
+  .effacer { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  /* Applications (bêta) */
+  .beta {
+    display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: start;
+    padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(244, 199, 107, 0.35);
+    background: rgba(244, 199, 107, 0.07); font-size: 13px; line-height: 1.55; color: var(--bone-dim);
+  }
+  .beta b { font-weight: 500; color: #1a1305; background: var(--gold); border-radius: 6px; padding: 1px 8px; font-size: 11.5px; letter-spacing: 0.04em; }
+  .consent { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 12px; font-size: 13.5px; color: var(--bone); cursor: pointer; }
+  .consent input { accent-color: var(--gold); margin-top: 3px; }
+  .rg .btn:disabled { opacity: 0.45; cursor: not-allowed; filter: none; }
+  .ap-carte { margin-top: 10px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line); background: rgba(226, 231, 250, 0.03); }
+  .ap-tete { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .ap-tete b { font-weight: 500; color: var(--bone); font-size: 14.5px; }
+  .ap-tete small { font-size: 12px; color: var(--bone-faint); }
+  .ap-carte p { font-size: 13px !important; margin-top: 6px; }
+  .ap-recette { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .ap-recette .nom { font-size: 13.5px; color: var(--bone); }
+  .ap-recette .plan { grid-column: 1 / -1; font-size: 12.5px; color: var(--bone-dim); }
+  .ap-recette .actions, .ap-boutons { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .ap-boutons { margin-top: 12px; }
+  .ap-recette input[type="text"] { width: 160px; padding: 6px 10px; font-size: 13px; }
+  .btn.petit { padding: 6px 12px; font-size: 12.5px; }
+  #apActif > h3:first-child, #apInactif > :first-child { margin-top: 18px; }
+  .tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(226, 231, 250, 0.08); color: var(--bone-dim); }
+  .tag.ok { background: rgba(45, 212, 191, 0.12); color: var(--teal); }
+
+  @media (max-width: 999px) {
+    :root { --panel: 0px; }
+    .panel { display: none; }
+  }
+  @media (max-width: 640px) {
+    .telemetry { display: none; }
+    .brand h1 { font-size: 22px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<canvas id="orb" aria-hidden="true"></canvas>
+
+<header class="brand">
+  <h1>Argos</h1>
+</header>
+
+
+<div class="offline" id="offline">Lanceur introuvable, mode démonstration</div>
+
+<main class="voice" aria-live="polite">
+  <div class="state" id="state">Je veille</div>
+  <div class="lines">
+    <div class="line-agent" id="lineAgent"></div>
+  </div>
+</main>
+
+<div class="telemetry">
+  <span>Session <b id="session">00:00</b></span>
+  <span>Latence <b id="latency">--</b></span>
+  <span>Micro<span class="meter"><i id="mMic"></i></span></span>
+  <span>Voix<span class="meter out"><i id="mOut"></i></span></span>
+</div>
+
+<aside class="panel" aria-label="Échanges avec Argos">
+  <div class="clock" aria-live="off">
+    <div class="time" id="time">00:00:00</div>
+    <div class="date" id="date"></div>
+  </div>
+  <h2 class="log-title">Échanges</h2>
+  <div class="log" id="log" aria-live="polite">
+    <p class="empty" id="empty">Dis « OK Argos », appuie sur <b id="hk">Ctrl+Alt+A</b>, clique sur le noyau, ou écris-lui ci-dessous.</p>
+  </div>
+  <form class="composer" id="composer" autocomplete="off">
+    <label class="sr" for="chatIn">Écrire à Argos</label>
+    <div class="composer-box">
+      <textarea id="chatIn" rows="1" placeholder="Écris à Argos…"></textarea>
+      <button class="send" type="submit" aria-label="Envoyer" title="Envoyer (Entrée)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+      </button>
+    </div>
+    <label class="switch"><input type="checkbox" id="chatVoice" role="switch"><span class="track" aria-hidden="true"></span>Lire ses réponses à voix haute</label>
+  </form>
+  <section class="status" id="usage" aria-label="État d'Argos">
+    <div class="status-head">
+      <span class="status-title" id="uTitle">Argos</span>
+      <span class="pill" id="uPct"><i aria-hidden="true"></i><span id="uPctTxt">Démarrage</span></span>
+    </div>
+    <div class="bar" id="uBar" hidden><i id="uFill"></i></div>
+    <dl class="status-list" id="uList"></dl>
+    <p class="note" id="uNote" hidden></p>
+  </section>
+  <div class="panel-actions">
+    <button class="btn-act" id="openSettings" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      Réglages
+    </button>
+    <button class="btn-act danger" id="power" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 7.2a8 8 0 1 0 11.4 0"/></svg>
+      <span id="powerLabel">Éteindre</span>
+    </button>
+  </div>
+</aside>
+
+<div class="rg" id="rg" hidden role="dialog" aria-modal="true" aria-labelledby="rgTitre">
+  <div class="rg-carte">
+    <header class="rg-tete">
+      <h2 id="rgTitre">Réglages</h2>
+      <span class="rg-etape" id="rgEtape"></span>
+      <button class="rg-fermer" id="rgFermer" type="button">Fermer</button>
+    </header>
+    <nav class="rg-onglets" id="rgOnglets" role="tablist" aria-label="Sections des réglages"></nav>
+    <div class="rg-corps" id="rgCorps">
+      <section data-page="accueil" data-titre="Bienvenue">
+        <p>Argos est un assistant vocal qui vit sur ton PC. Tu l'appelles, tu lui parles, il agit : ouvrir une application, écrire un document, lancer un minuteur, lire la météo, préparer un message…</p>
+        <h3>Comment il fonctionne</h3>
+        <ul>
+          <li><strong>Il t'écoute</strong> quand tu dis « OK Argos », quand tu appuies sur <span class="hk">Ctrl+Alt+A</span> ou quand tu cliques sur le noyau. En veille, il écoute seulement pour reconnaître son nom : rien n'est enregistré ni envoyé.</li>
+          <li><strong>Il comprend</strong> ta voix avec Whisper et <strong>réfléchit</strong> avec un modèle de langage installé sur ton PC (Ollama). Pas de compte, pas d'abonnement.</li>
+          <li><strong>Il agit</strong> seulement avec les outils que tu autorises. Envoyer, supprimer, acheter ou éteindre attend toujours ton « oui ».</li>
+        </ul>
+        <h3>Ton PC</h3>
+        <ul class="diag" id="diag"><li class="moyen"><i class="pt"></i><span class="nom">Vérification</span><span>en cours…</span></li></ul>
+      </section>
+      <section data-page="profil" data-titre="Faisons connaissance">
+        <p>Argos t'appelle par ton prénom et s'en sert pour te reconnaître dans la conversation.</p>
+        <div class="champ">
+          <label for="pPrenom">Comment je dois t'appeler ?</label>
+          <input type="text" id="pPrenom" maxlength="40" autocomplete="given-name">
+        </div>
+        <div class="champ">
+          <label for="pProno">Prononciation, si la voix l'écorche</label>
+          <div class="champ-ligne">
+            <input type="text" id="pProno" maxlength="60" placeholder="Par exemple « Maïlis » pour Maylis">
+            <button class="btn" type="button" id="pEcouter">Écouter</button>
+          </div>
+          <small>Écris-le comme il se prononce. Laisse vide si c'est déjà juste.</small>
+        </div>
+        <div class="champ">
+          <label for="pVille">Ta ville, pour la météo</label>
+          <input type="text" id="pVille" maxlength="60" autocomplete="address-level2">
+        </div>
+      </section>
+      <section data-page="voix" data-titre="Sa voix">
+        <div class="choix" role="radiogroup" aria-label="Voix d'Argos">
+          <label><input type="radio" name="voix" value="piper"><b>Voix locale</b>
+            <span>Hors ligne, rien ne sort du PC. Un peu plus mécanique.</span></label>
+          <label><input type="radio" name="voix" value="edge"><b>Voix Microsoft</b>
+            <span>Plus naturelle, mais il faut Internet : le texte de chaque réponse est envoyé aux serveurs de Microsoft pour être lu.</span></label>
+        </div>
+        <div class="champ">
+          <label for="vEdge">Voix Microsoft</label>
+          <div class="champ-ligne">
+            <select id="vEdge"></select>
+            <button class="btn" type="button" id="vEcouter">Écouter</button>
+          </div>
+        </div>
+        <h3>Le réveiller</h3>
+        <p>Dis « OK Argos », avec l'accent que tu veux. Sinon, <span class="hk">Ctrl+Alt+A</span> ou un clic sur le noyau. Il se rendort après « merci Argos » ou vingt secondes de silence.</p>
+      </section>
+      <section data-page="autorisations" data-titre="Ce qu'il a le droit de faire">
+        <p>Coche ce qu'Argos peut utiliser sur ce PC. Tu pourras changer d'avis à tout moment dans les réglages.</p>
+        <div class="choix" id="autos"></div>
+      </section>
+      <section data-page="comptes" data-titre="Comptes facultatifs">
+        <h3>Gmail et Google Agenda</h3>
+        <p>Crée un identifiant OAuth « Application de bureau » dans Google Cloud Console (API Gmail et Google Calendar activées), télécharge le fichier JSON et enregistre-le sous le nom <code>credentials.json</code> dans :</p>
+        <p><code class="dossier"></code></p>
+        <p>La première fois que tu demandes tes mails, le navigateur s'ouvre pour donner l'accès. Argos lit les mails sans pouvoir en envoyer.</p>
+        <h3>WhatsApp</h3>
+        <p>Installe WhatsApp Desktop depuis le Microsoft Store et connecte-toi. Argos écrit dans la fenêtre, comme toi, et n'envoie qu'après ton accord.</p>
+        <h3>ElevenLabs (facultatif, payant)</h3>
+        <p>Une voix et une compréhension plus naturelles, en ligne. Toute la conversation passe alors par ElevenLabs. Voir le README, section « Mode ElevenLabs ».</p>
+      </section>
+      <section data-page="applis" data-titre="Applications (bêta)">
+        <div class="beta"><b>BÊTA</b><span>Argos lit les boutons et menus d'une application, en garde une fiche dans ton dossier de données et retient les tâches que tu lui expliques. Il peut cliquer au mauvais endroit, surtout après une mise à jour de l'application : regarde l'écran les premières fois. La première exécution de chaque tâche, et toute étape qui envoie, supprime, achète ou publie, demandent ton accord. Terminaux, registre et gestionnaires de mots de passe sont exclus.</span></div>
+        <div id="apInactif" hidden>
+          <label class="consent"><input type="checkbox" id="apAccord"><span>J'ai lu l'avertissement. J'active la bêta, ainsi que « Piloter les applications ouvertes » dont elle a besoin.</span></label>
+          <button class="btn plein" type="button" id="apActiver" disabled>Activer la bêta</button>
+        </div>
+        <div id="apActif" hidden>
+          <h3>Apprendre une application</h3>
+          <p>Argos l'ouvre si besoin, puis lit sa fenêtre sans rien cliquer. Compte une trentaine de secondes.</p>
+          <div class="champ-ligne" style="max-width:520px;margin-top:10px">
+            <input type="text" id="apNom" list="apInstallees" placeholder="Nom de l'application, par exemple Spotify" autocomplete="off">
+            <datalist id="apInstallees"></datalist>
+            <button class="btn plein" type="button" id="apApprendre">Apprendre</button>
+          </div>
+          <h3>Applications apprises</h3>
+          <div id="apListe"><p>Aucune pour l'instant.</p></div>
+          <h3>Lui apprendre une tâche</h3>
+          <p>Une étape par ligne : <code>cliquer Rechercher</code>, <code>écrire {texte} dans Rechercher</code> (<code>{texte}</code> change à chaque fois), <code>touche Entrée</code>, <code>attendre 2</code>. Tu peux aussi le lui expliquer à voix haute.</p>
+          <div class="champ"><label for="apRecApp">Application</label><select id="apRecApp"></select></div>
+          <div class="champ"><label for="apRecNom">Nom de la tâche</label><input type="text" id="apRecNom" maxlength="60" placeholder="chercher un titre"></div>
+          <div class="champ"><label for="apRecEtapes">Étapes</label><textarea id="apRecEtapes" style="min-height:110px" spellcheck="false" placeholder="cliquer Rechercher&#10;écrire {texte} dans Rechercher&#10;touche Entrée"></textarea></div>
+          <div class="champ"><label for="apRecPhrases">Autres façons de le demander (facultatif)</label><input type="text" id="apRecPhrases" placeholder="mets, joue, lance"></div>
+          <div class="effacer"><button class="btn" type="button" id="apRecEnregistrer">Enregistrer la tâche</button></div>
+        </div>
+      </section>
+      <section data-page="memoire" data-titre="Ce que je sais de toi">
+        <p>Argos retient ce que tu lui demandes de retenir (« retiens que… »). C'est un simple fichier texte sur ton PC. Il refuse les mots de passe, codes et numéros de carte.</p>
+        <div class="champ" style="max-width:none">
+          <label for="mTexte">Mémoire, une information par ligne</label>
+          <textarea id="mTexte" spellcheck="false"></textarea>
+        </div>
+        <div class="effacer"><button class="btn" type="button" id="mEnregistrer">Enregistrer la mémoire</button></div>
+      </section>
+      <section data-page="confidentialite" data-titre="Confidentialité">
+        <h3>Ce qui reste sur ton PC</h3>
+        <p>Ta voix, ce que tu dis, les réponses, la mémoire, les notes, les rappels, les captures d'écran et leur analyse. Tout est rangé dans :</p>
+        <p><code class="dossier"></code></p>
+        <h3>Ce qui part sur Internet</h3>
+        <ul>
+          <li>La météo, une recherche Wikipédia ou web : ta question seulement.</li>
+          <li>La voix Microsoft, si tu la choisis : le texte des réponses.</li>
+          <li>Gmail et Agenda, si tu les relies : les échanges avec Google.</li>
+          <li>Le mode ElevenLabs, si tu l'actives : toute la conversation.</li>
+        </ul>
+        <h3>Journaux</h3>
+        <div class="choix">
+          <label><input type="checkbox" id="cJournal"><b>Journal détaillé</b>
+            <span>Garde la réflexion du modèle et le résultat de chaque outil (reflexion.log). Utile pour comprendre une erreur ; il contient tes échanges.</span></label>
+        </div>
+        <h3>Effacer</h3>
+        <div class="effacer">
+          <button class="btn danger" type="button" data-effacer="memoire">La mémoire</button>
+          <button class="btn danger" type="button" data-effacer="notes">Les notes</button>
+          <button class="btn danger" type="button" data-effacer="historique">L'historique des échanges</button>
+          <button class="btn danger" type="button" data-effacer="journaux">Les journaux</button>
+        </div>
+      </section>
+      <section data-page="fin" data-titre="C'est prêt">
+        <p id="finTexte">Argos est configuré.</p>
+        <p>Essaie : dis « OK Argos, quelle heure est-il ? », ou écris-lui dans le panneau de droite. Tu retrouves tout ça dans <strong>Réglages</strong>, en bas du panneau.</p>
+      </section>
+    </div>
+    <footer class="rg-pied">
+      <span class="note" id="rgNote" role="status" aria-live="polite"></span>
+      <div class="boutons">
+        <button class="btn" type="button" id="rgPrec">Retour</button>
+        <button class="btn plein" type="button" id="rgSuiv">Continuer</button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ---------- État partagé ----------
+  const S = {
+    state: "idle",          // idle | listening | thinking | speaking
+    mic: 0, out: 0,         // niveaux bruts reçus (0..1)
+    micS: 0, outS: 0,       // niveaux lissés
+    sessionStart: null,
+    mouse: { x: 0, y: 0 },
+  };
+  const STATE_TEXT = {
+    idle: "Je veille",
+    listening: "Je t'écoute",
+    thinking: "Je réfléchis",
+    speaking: "Je réponds",
+  };
+  const STATE_COLOR = {
+    idle: "rgba(206,214,255,0.55)",
+    listening: "#2dd4bf",
+    thinking: "#a78bfa",
+    speaking: "#f4c76b",
+  };
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let demo = false;
+
+  const $ = id => document.getElementById(id);
+  const elState = $("state"), elAgent = $("lineAgent"), elLog = $("log");
+  const nf = new Intl.NumberFormat("fr-FR");
+  const fmtTime = ts => new Date(ts * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const fmtDay = ts => new Date(ts * 1000).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+
+  // ---------- Journal ----------
+  let lastDay = null, lastAgentEl = null;
+  function addMessage(m, animate) {
+    $("empty")?.remove();
+    const day = fmtDay(m.ts);
+    if (day !== lastDay) {
+      const d = document.createElement("div"); d.className = "msg divider";
+      d.textContent = day.charAt(0).toUpperCase() + day.slice(1);
+      elLog.appendChild(d); lastDay = day;
+    }
+    const el = document.createElement("div");
+    el.className = "msg " + (m.who === "agent" ? "agent" : m.who === "action" ? "action" : "user");
+    const who = document.createElement("div"); who.className = "who";
+    who.textContent = ({ agent: "Argos", action: "Action" }[m.who] || "Toi") + ", " + fmtTime(m.ts);
+    const txt = document.createElement("div"); txt.className = "txt"; txt.textContent = m.text;
+    el.append(who, txt); elLog.appendChild(el);
+    if (m.who === "agent") lastAgentEl = txt;
+    elLog.scrollTo({ top: elLog.scrollHeight, behavior: animate && !reduceMotion ? "smooth" : "auto" });
+  }
+
+  // ---------- Consommation ----------
+  function showUsage(u) {
+    const list = $("uList"), pill = $("uPct");
+    list.innerHTML = ""; $("uNote").hidden = true; $("uBar").hidden = true;
+    const row = (k, v) => {
+      if (!v) return;
+      const dt = document.createElement("dt"); dt.textContent = k;
+      const dd = document.createElement("dd"); dd.textContent = v;
+      list.append(dt, dd);
+    };
+    const tone = (txt, t) => { $("uPctTxt").textContent = txt; pill.dataset.tone = t || ""; };
+    if (u.local) {
+      $("uTitle").textContent = "Mode local";
+      tone("Prêt", "ok");
+      row("Cerveau", u.model); row("Voix", u.voice); row("Écoute", u.ears);
+      return;
+    }
+    $("uTitle").textContent = "ElevenLabs";
+    if (u.error) {
+      tone("Indisponible", "warn");
+      $("uNote").textContent = u.error; $("uNote").hidden = false;
+      return;
+    }
+    const pct = u.limit ? Math.min(100, (u.used / u.limit) * 100) : 0;
+    tone(pct.toFixed(pct < 10 ? 1 : 0) + " % utilisés", pct >= 80 ? "warn" : "ok");
+    $("uBar").hidden = false; $("uFill").style.width = pct + "%";
+    row("Crédits", nf.format(u.used) + " sur " + nf.format(u.limit));
+    if (u.reset) row("Renouvellement", new Date(u.reset * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }));
+    if (u.tier) row("Forfait", u.tier);
+  }
+
+  // ---------- Actions vers le lanceur ----------
+  // Jeton donné par Argos avec la page : sans lui, il refuse toute commande (sécurité du serveur local).
+  const JETON = document.querySelector('meta[name="argos-jeton"]').content;
+  const HDR = { "Content-Type": "application/json", "X-Argos-Jeton": JETON };
+  const post = (path, body) => fetch(path, { method: "POST", headers: HDR, body: JSON.stringify(body || {}) });
+  const getJSON = path => fetch(path, { headers: { "X-Argos-Jeton": JETON } }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+
+  // ---------- Mode texte ----------
+  const chatIn = $("chatIn"), chatVoice = $("chatVoice");
+  let waiting = 0, typingEl = null;
+  try { chatVoice.checked = localStorage.getItem("argosChatVoice") === "1"; } catch (e) {}
+  chatVoice.addEventListener("change", () => {
+    try { localStorage.setItem("argosChatVoice", chatVoice.checked ? "1" : "0"); } catch (e) {}
+  });
+  function autosize() { chatIn.style.height = "auto"; chatIn.style.height = Math.min(chatIn.scrollHeight, 140) + "px"; }
+  function showTyping() {
+    hideTyping();
+    typingEl = document.createElement("div"); typingEl.className = "msg agent typing";
+    typingEl.innerHTML = '<div class="txt">Argos écrit…</div>';
+    $("log").appendChild(typingEl); $("log").scrollTop = $("log").scrollHeight;
+  }
+  function hideTyping() { if (typingEl) { typingEl.remove(); typingEl = null; } }
+  chatIn.addEventListener("input", autosize);
+  chatIn.addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); }
+  });
+  $("composer").addEventListener("submit", async e => {
+    e.preventDefault();
+    const text = chatIn.value.trim();
+    if (!text) return;
+    chatIn.value = ""; autosize();
+    if (demo) {
+      handle({ type: "message", who: "user", text, ts: Date.now() / 1000 });
+      setTimeout(() => handle({ type: "message", who: "agent", text: "Mode démo : je réponds par écrit.", ts: Date.now() / 1000 }), 700);
+      return;
+    }
+    waiting++;
+    try {
+      const r = await post("/chat", { text, voice: chatVoice.checked });
+      if (!r.ok) throw new Error(String(r.status));
+    } catch (err) {
+      waiting = Math.max(0, waiting - 1); hideTyping();
+      addMessage({ who: "action", ts: Date.now() / 1000,
+        text: err.message === "503" ? "Le mode texte ne marche qu'en mode local." : "Message non envoyé : Argos ne répond pas." }, true);
+    }
+  });
+  let armTimer = null;
+  $("power").addEventListener("click", () => {
+    const b = $("power"), lab = $("powerLabel");
+    if (!b.classList.contains("armed")) {
+      b.classList.add("armed"); lab.textContent = "Confirmer";
+      armTimer = setTimeout(() => { b.classList.remove("armed"); lab.textContent = "Éteindre"; }, 3000);
+      return;
+    }
+    clearTimeout(armTimer);
+    lab.textContent = "Arrêt…";
+    if (!demo) post("/shutdown").catch(() => {});
+  });
+
+  function setState(s) {
+    if (!STATE_TEXT[s]) return;
+    S.state = s;
+    document.body.classList.toggle("asleep", s === "idle");
+    elState.textContent = STATE_TEXT[s];
+    elState.style.color = STATE_COLOR[s];
+  }
+
+  // Texte d'Argos tapé au fil de l'eau
+  let typeTimer = null;
+  function typeAgent(text) {
+    clearInterval(typeTimer);
+    let i = 0;
+    const step = reduceMotion ? text.length : 2;
+    typeTimer = setInterval(() => {
+      i = Math.min(text.length, i + step);
+      elAgent.innerHTML = "";
+      elAgent.textContent = text.slice(0, i);
+      if (i < text.length) {
+        const c = document.createElement("span"); c.className = "caret"; elAgent.appendChild(c);
+      } else clearInterval(typeTimer);
+    }, 40);
+  }
+
+  function handle(ev) {
+    switch (ev.type) {
+      case "state": setState(ev.value); break;
+      case "level":
+        if (ev.mic !== undefined) S.mic = ev.mic;
+        if (ev.out !== undefined) S.out = ev.out;
+        break;
+      case "message":
+        hideTyping();
+        addMessage(ev, true);
+        if (ev.who === "agent") { typeAgent(ev.text); waiting = Math.max(0, waiting - 1); }
+        else if (ev.who === "user") elAgent.textContent = "";
+        if (waiting > 0) showTyping();
+        break;
+      case "message_correction":
+        if (lastAgentEl) lastAgentEl.textContent = ev.text;
+        typeAgent(ev.text);
+        break;
+      case "history":
+        elLog.querySelectorAll(".msg").forEach(n => n.remove());
+        lastDay = null; lastAgentEl = null;
+        ev.items.forEach(m => addMessage(m, false));
+        break;
+      case "usage": showUsage(ev); break;
+      case "config":
+        if (ev.hotkey) { $("hk").textContent = ev.hotkey; document.querySelectorAll(".hk").forEach(n => n.textContent = ev.hotkey); }
+        break;
+      case "profil":
+        if (!ev.configure && !Reglages.ouvert()) Reglages.ouvrir("assistant");
+        break;
+      case "latency": $("latency").textContent = ev.ms + " ms"; break;
+      case "session":
+        S.sessionStart = ev.active ? Date.now() : null;
+        if (ev.active) elAgent.textContent = "";
+        break;
+    }
+  }
+
+  // ---------- Connexion au lanceur (ou démo) ----------
+  const params = new URLSearchParams(location.search);
+  demo = params.has("demo") || location.protocol === "file:";
+  if (!demo) {
+    const es = new EventSource("/events?t=" + encodeURIComponent(JETON));
+    es.onmessage = m => { try { handle(JSON.parse(m.data)); } catch (e) {} };
+    es.onerror = () => { $("offline").classList.add("show"); };
+    es.onopen = () => { $("offline").classList.remove("show"); };
+  } else {
+    runDemo();
+  }
+
+  function runDemo() {
+    if (!runDemo.started) {
+      runDemo.started = true;
+      const t0 = Date.now() / 1000 - 3600;
+      handle({type:"history", items:[
+        {who:"user", ts:t0, text:"Bonjour Argos, tu m'entends ?"},
+        {who:"agent", ts:t0 + 4, text:"Je suis là. Tout est en ordre de marche."},
+      ]});
+      handle({type:"usage", local:true, model:"gemma4:e4b", voice:"Tom, hors ligne", ears:"Whisper small, carte graphique"});
+    }
+    const script = [
+      [0, () => { handle({type:"session", active:true}); setState("listening"); }],
+      [1800, () => handle({type:"message", who:"user", ts: Date.now()/1000, text:"Argos, qu'est-ce que j'ai de prévu demain ?"})],
+      [3600, () => setState("thinking")],
+      [4800, () => { handle({type:"latency", ms:640}); setState("speaking");
+                     handle({type:"message", who:"agent", ts: Date.now()/1000, text:"Demain, rien avant quatorze heures. Ensuite, réunion d'équipe à quinze heures trente. Tu veux que je te le rappelle une heure avant ?"}); }],
+      [11500, () => setState("listening")],
+      [15000, () => { setState("idle"); handle({type:"session", active:false}); }],
+      [19000, () => runDemo()],
+    ];
+    script.forEach(([t, f]) => setTimeout(f, t));
+  }
+  setInterval(() => {
+    if (!demo) return;
+    const t = performance.now() / 1000;
+    S.mic = S.state === "listening" ? Math.max(0, Math.sin(t * 7) * Math.sin(t * 2.3)) * 0.8 : 0;
+    S.out = S.state === "speaking" ? Math.abs(Math.sin(t * 9) * Math.sin(t * 3.1)) * 0.9 : 0;
+  }, 60);
+
+  // ---------- Horloge et télémétrie ----------
+  const fmtDate = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  function tick() {
+    const d = new Date();
+    $("time").textContent = d.toLocaleTimeString("fr-FR", { hour12: false });
+    const ds = fmtDate.format(d);
+    $("date").textContent = ds.charAt(0).toUpperCase() + ds.slice(1);
+    if (S.sessionStart) {
+      const s = Math.floor((Date.now() - S.sessionStart) / 1000);
+      $("session").textContent = String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+    }
+  }
+  tick(); setInterval(tick, 1000);
+
+  // ---------- Le noyau : cent sentinelles reliées en réseau ----------
+  const cv = $("orb"), ctx = cv.getContext("2d");
+  let W = 0, H = 0, DPR = 1, R = 100, CX = 0, CY = 0;
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * DPR; cv.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const panel = W >= 1000 ? 360 : 0;
+    R = Math.min(W - panel, H) * 0.22;
+    CX = (W - panel) / 2; CY = H * 0.40;
+    const v = document.querySelector(".voice");
+    v.style.top = Math.round(CY + R * 1.55 + 16) + "px";
+    v.style.left = Math.round(CX) + "px";
+    document.querySelector(".offline").style.left = Math.round(CX) + "px";
+    buildBarbs();
+  }
+  addEventListener("resize", resize);
+  const onOrb = (x, y) => Math.hypot(x - CX, y - CY) < R * 1.45;
+  addEventListener("mousemove", e => {
+    S.mouse.x = e.clientX; S.mouse.y = e.clientY;
+    cv.classList.toggle("wakeable", S.state === "idle" && onOrb(e.clientX, e.clientY));
+  });
+  cv.addEventListener("click", e => {
+    if (S.state === "idle" && onOrb(e.clientX, e.clientY) && !demo) post("/wake").catch(() => {});
+  });
+
+  // 100 nœuds répartis régulièrement sur la sphère (spirale de Fibonacci)
+  const N = 100, GOLDEN = Math.PI * (3 - Math.sqrt(5));
+  const nodes = [];
+  for (let i = 0; i < N; i++) {
+    const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), th = GOLDEN * i;
+    nodes.push({ p: [Math.cos(th) * r, y, Math.sin(th) * r], act: 0.1, boost: 0, phase: Math.random() * 6.28 });
+  }
+  // Synapses : chaque nœud vers ses 3 plus proches voisins
+  const links = [];
+  nodes.forEach((a, i) => {
+    nodes.map((b, j) => [j, (a.p[0]-b.p[0])**2 + (a.p[1]-b.p[1])**2 + (a.p[2]-b.p[2])**2])
+         .filter(([j]) => j !== i).sort((x, y) => x[1] - y[1]).slice(0, 3)
+         .forEach(([j]) => { if (!links.some(([u, v]) => (u === j && v === i))) links.push([i, j]); });
+  });
+  const adj = nodes.map(() => []);
+  links.forEach(([i, j], k) => { adj[i].push(k); adj[j].push(k); });
+
+  // Halos lumineux pré-dessinés : froid (sarcelle, saphir) et chaud (or, bronze)
+  function makeGlow(stops) {
+    const c = document.createElement("canvas"); c.width = c.height = 64;
+    const g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    stops.forEach(([o, col]) => gr.addColorStop(o, col));
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    return c;
+  }
+  const glowCool = makeGlow([[0, "rgba(236,250,255,1)"], [0.18, "rgba(110,230,215,0.85)"], [0.45, "rgba(45,212,191,0.28)"], [0.75, "rgba(109,139,255,0.10)"], [1, "rgba(109,139,255,0)"]]);
+  const glowWarm = makeGlow([[0, "rgba(250,244,255,1)"], [0.2, "rgba(196,176,255,0.85)"], [0.5, "rgba(167,139,250,0.28)"], [0.8, "rgba(244,199,107,0.08)"], [1, "rgba(244,199,107,0)"]]);
+
+  // Impulsions qui voyagent le long des synapses
+  const pulses = [];
+  function spawnPulse(warm, from) {
+    const list = from !== undefined ? adj[from] : null;
+    const k = list && list.length ? list[Math.floor(Math.random() * list.length)] : Math.floor(Math.random() * links.length);
+    const [i, j] = links[k];
+    const start = from !== undefined ? from : (Math.random() < 0.5 ? i : j);
+    pulses.push({ k, from: start, to: start === i ? j : i, t: 0, speed: 1.6 + Math.random() * 1.8, warm, hops: 1 + Math.floor(Math.random() * 3) });
+  }
+
+  // Lignes de champ en fond, dessinées une fois
+  const barbs = document.createElement("canvas");
+  function buildBarbs() {
+    barbs.width = W * DPR; barbs.height = H * DPR;
+    const g = barbs.getContext("2d");
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const maxR = Math.hypot(W, H);
+    for (let i = 0; i < 180; i++) {
+      const a = (i / 180) * Math.PI * 2;
+      const r0 = R * 1.55, r1 = maxR;
+      g.beginPath();
+      g.moveTo(CX + Math.cos(a) * r0, CY + Math.sin(a) * r0);
+      g.quadraticCurveTo(CX + Math.cos(a + 0.08) * (r0 + r1) / 2, CY + Math.sin(a + 0.08) * (r0 + r1) / 2,
+                         CX + Math.cos(a + 0.18) * r1, CY + Math.sin(a + 0.18) * r1);
+      g.strokeStyle = i % 6 === 0 ? "rgba(109,139,255,0.07)" : "rgba(109,139,255,0.025)";
+      g.lineWidth = 1; g.stroke();
+    }
+  }
+  resize();
+
+  const lerp = (a, b, k) => a + (b - a) * k;
+  let yaw = 0, last = performance.now(), sweep = 0, spawnAcc = 0, tiltX = 0, tiltY = 0;
+  // Mouvement propre pendant la parole : à-coups aléatoires calés sur les syllabes
+  let vYaw = 0, vPitch = 0, vRoll = 0, kickPitch = 0, roll = 0, prevOut = 0, lastKick = 0;
+
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const t = now / 1000;
+    S.micS = lerp(S.micS, S.mic, 0.18);
+    S.outS = lerp(S.outS, S.out, 0.25);
+    $("mMic").style.width = (S.micS * 100).toFixed(0) + "%";
+    $("mOut").style.width = (S.outS * 100).toFixed(0) + "%";
+
+    const st = S.state, warm = st === "thinking";
+    const spin = { idle: 0.05, listening: 0.1, thinking: 0.32, speaking: 0.15 }[st] * (reduceMotion ? 0.3 : 1);
+    // Quand Argos parle, chaque attaque de syllabe donne une impulsion de rotation
+    // d'intensité et de direction aléatoires ; la voix continue entretient l'élan.
+    const speaking = st === "speaking";
+    const motion = reduceMotion ? 0.25 : 1;
+    if (speaking) {
+      const rise = S.out - prevOut;
+      if (rise > 0.12 && S.out > 0.18 && t - lastKick > 0.12) {
+        const force = (0.5 + Math.random() * 1.6) * (0.6 + S.out) * motion;
+        vYaw += force * (Math.random() < 0.8 ? 1 : -0.6);
+        vPitch += (Math.random() - 0.5) * 1.4 * force;
+        vRoll += (Math.random() - 0.5) * 0.9 * force;
+        lastKick = t;
+      }
+      vYaw += S.outS * 0.9 * dt * motion;
+    }
+    prevOut = S.out;
+    vYaw *= Math.exp(-2.2 * dt);                     // amortissement : l'élan retombe vite
+    vPitch *= Math.exp(-3.0 * dt);
+    vRoll *= Math.exp(-3.0 * dt);
+    kickPitch = (kickPitch + vPitch * dt) * Math.exp(-1.6 * dt);   // ressort qui ramène à l'équilibre
+    roll = (roll + vRoll * dt) * Math.exp(-1.6 * dt);
+    yaw += (spin + vYaw) * dt;
+    sweep += dt * (warm ? 2.4 : 0.6);
+    // le noyau s'incline vers la souris, sauf quand il parle : il bouge alors tout seul
+    const follow = speaking ? 0 : 1;
+    tiltX = lerp(tiltX, ((S.mouse.y - CY) / H) * 0.35 * follow, 0.04);
+    tiltY = lerp(tiltY, ((S.mouse.x - CX) / W) * 0.5 * follow, 0.04);
+    const pitch = -0.28 + tiltX + kickPitch + Math.sin(t * 0.21) * 0.05, yw = yaw + tiltY;
+    const cy = Math.cos(yw), sy = Math.sin(yw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const cr = Math.cos(roll), sr = Math.sin(roll);
+    const breathe = 1 + Math.sin(t * 0.9) * 0.012 + S.outS * 0.05 + S.micS * 0.02;
+    const Rb = R * breathe, D = 3.2;
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(barbs, 0, 0, W, H);
+
+    const proj = nodes.map(n => {
+      let [x, y, z] = n.p;
+      [x, z] = [x * cy - z * sy, x * sy + z * cy];
+      [y, z] = [y * cp - z * sp, y * sp + z * cp];
+      [x, y] = [x * cr - y * sr, x * sr + y * cr];     // léger roulis pendant la parole
+      const s = D / (D - z);
+      return { x: CX + x * Rb * s, y: CY + y * Rb * s, z, s, n };
+    });
+
+    // activité des nœuds selon l'état
+    let active = 0;
+    proj.forEach(q => {
+      const n = q.n;
+      let target;
+      if (st === "idle") target = 0.1 + 0.05 * Math.sin(t * 0.8 + n.phase);
+      else if (st === "listening") target = 0.28 + 0.55 * S.micS * (0.6 + 0.4 * Math.sin(t * 6 + n.phase));
+      else if (st === "thinking") target = 0.22;
+      else {
+        const dist = Math.hypot(q.x - CX, q.y - CY) / Rb;
+        target = 0.25 + 0.7 * S.outS * (0.5 + 0.5 * Math.sin(dist * 7 - t * 9));
+      }
+      n.boost = Math.max(0, n.boost - dt * 1.8);
+      n.act = lerp(n.act, Math.min(1, target + n.boost), 0.15);
+      if (n.act > 0.45) active++;
+    });
+    void active;
+
+    // naissance des impulsions : une pensée qui circule
+    const rate = { idle: 0.25, listening: 1 + S.micS * 10, thinking: 16, speaking: 2 + S.outS * 18 }[st];
+    spawnAcc += rate * dt;
+    while (spawnAcc >= 1 && pulses.length < 90) { spawnAcc -= 1; spawnPulse(warm); }
+    if (spawnAcc >= 1) spawnAcc = 0;
+
+    // cœur et orbites, derrière le réseau
+    drawCore(t, Rb, st);
+
+    // synapses
+    ctx.lineWidth = 1;
+    for (const [i, j] of links) {
+      const a = proj[i], b = proj[j], depth = (a.z + b.z + 2) / 4;
+      const lit = (a.n.act + b.n.act) / 2;
+      ctx.strokeStyle = warm
+        ? `rgba(167,139,250,${(0.04 + 0.24 * lit) * depth})`
+        : `rgba(94,170,255,${(0.05 + 0.28 * lit) * depth})`;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+
+    // impulsions
+    ctx.globalCompositeOperation = "lighter";
+    for (let p = pulses.length - 1; p >= 0; p--) {
+      const u = pulses[p];
+      u.t += u.speed * dt;
+      const a = proj[u.from], b = proj[u.to];
+      if (u.t >= 1) {
+        nodes[u.to].boost = Math.min(0.8, nodes[u.to].boost + 0.45);
+        pulses.splice(p, 1);
+        if (u.hops > 0 && pulses.length < 90) { spawnPulse(u.warm, u.to); pulses[pulses.length - 1].hops = u.hops - 1; }
+        continue;
+      }
+      const depth = (a.z + b.z + 2) / 4, spr = u.warm ? glowWarm : glowCool;
+      for (let k = 0; k < 4; k++) {
+        const tt = Math.max(0, u.t - k * 0.05);
+        const x = a.x + (b.x - a.x) * tt, y = a.y + (b.y - a.y) * tt;
+        const sz = R * 0.07 * (1 - k * 0.22) * (0.5 + depth * 0.6);
+        ctx.globalAlpha = (0.85 - k * 0.2) * depth;
+        ctx.drawImage(spr, x - sz / 2, y - sz / 2, sz, sz);
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // nœuds, du plus lointain au plus proche
+    proj.sort((a, b) => a.z - b.z);
+    for (const q of proj) {
+      const depth = (q.z + 1) / 2, n = q.n;
+      const size = R * 0.03 * q.s * (0.6 + 1.1 * n.act);
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = Math.min(1, n.act * (0.35 + 0.65 * depth) * 1.2);
+      const g = size * 5;
+      ctx.drawImage(warm ? glowWarm : glowCool, q.x - g / 2, q.y - g / 2, g, g);
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 0.35 + 0.65 * depth;
+      ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(0.8, size * 0.42), 0, Math.PI * 2);
+      ctx.fillStyle = n.act > 0.35 ? "#f4f7ff" : "rgba(210,218,255,0.6)";
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+
+    drawRings(t, Rb, st);
+    requestAnimationFrame(frame);
+  }
+
+  function drawCore(t, Rb, st) {
+    const col = { idle: [150, 170, 255], listening: [45, 212, 191], thinking: [167, 139, 250], speaking: [244, 199, 107] }[st];
+    const energy = st === "idle" ? 0.25 : 0.55 + S.outS * 0.45 + S.micS * 0.3;
+    const rc = Rb * (0.19 + S.outS * 0.05 + S.micS * 0.02);
+    ctx.save();
+    ctx.translate(CX, CY);
+    ctx.globalCompositeOperation = "lighter";
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rc * 2.6);
+    g.addColorStop(0, `rgba(${col},${0.55 * energy})`);
+    g.addColorStop(0.35, `rgba(${col},${0.18 * energy})`);
+    g.addColorStop(1, `rgba(${col},0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, rc * 2.6, 0, Math.PI * 2); ctx.fill();
+    // orbites croisées, comme un gyroscope
+    const speed = st === "thinking" ? 1.8 : st === "idle" ? 0.25 : 0.7;
+    ctx.lineWidth = 1;
+    for (let k = 0; k < 3; k++) {
+      const rot = t * speed * (k % 2 ? -1 : 1) * (0.6 + k * 0.25) + k * 1.05;
+      ctx.strokeStyle = `rgba(${col},${0.25 + 0.35 * energy})`;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rc * (1.25 + k * 0.28), rc * (0.38 + 0.12 * Math.sin(t * 0.7 + k)), rot, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalCompositeOperation = "source-over";
+    ctx.beginPath(); ctx.arc(0, 0, rc * 0.32, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(244,247,255,${0.5 + 0.5 * energy})`;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawRings(t, Rb, st) {
+    const col = STATE_COLOR[st];
+    // anneau fin graduée
+    const r1 = Rb * 1.32;
+    ctx.save();
+    ctx.translate(CX, CY);
+    ctx.rotate(t * 0.05);
+    for (let i = 0; i < 100; i++) {
+      const a = (i / 100) * Math.PI * 2;
+      const major = i % 10 === 0;
+      const lit = st === "listening" ? (i / 100 < S.micS ? 1 : 0) : 0;
+      ctx.strokeStyle = lit ? "rgba(45,212,191,0.95)" : major ? "rgba(206,214,255,0.38)" : "rgba(206,214,255,0.13)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      ctx.lineTo(Math.cos(a) * (r1 + (major ? 9 : 4)), Math.sin(a) * (r1 + (major ? 9 : 4)));
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // arc d'état
+    const r2 = Rb * 1.45 + S.outS * Rb * 0.05;
+    ctx.save();
+    ctx.translate(CX, CY);
+    ctx.lineCap = "round";
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2;
+    ctx.shadowColor = col; ctx.shadowBlur = st === "idle" ? 0 : 14;
+    if (st === "thinking") {
+      const a = sweep;
+      ctx.beginPath(); ctx.arc(0, 0, r2, a - 0.5, a + 0.5); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, r2, a + Math.PI - 0.25, a + Math.PI + 0.25); ctx.stroke();
+    } else if (st === "speaking") {
+      const span = 0.6 + S.outS * 2.2;
+      ctx.beginPath(); ctx.arc(0, 0, r2, -Math.PI / 2 - span, -Math.PI / 2 + span); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, r2, Math.PI / 2 - span, Math.PI / 2 + span); ctx.stroke();
+    } else if (st === "listening") {
+      ctx.beginPath(); ctx.arc(0, 0, r2, 0, Math.PI * 2); ctx.globalAlpha = 0.35 + S.micS * 0.65; ctx.stroke();
+    } else {
+      ctx.globalAlpha = 0.35 + 0.15 * Math.sin(t * 0.9);
+      ctx.setLineDash([2, 10]);
+      ctx.beginPath(); ctx.arc(0, 0, r2, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // ---------- Réglages et premier lancement ----------
+  const Reglages = (() => {
+    const rg = $("rg"), corps = $("rgCorps"), onglets = $("rgOnglets");
+    const PAGES_ASSISTANT = ["accueil", "profil", "voix", "autorisations", "comptes", "fin"];
+    const PAGES_REGLAGES = ["profil", "voix", "autorisations", "applis", "memoire", "confidentialite", "comptes", "accueil"];
+    const NOMS_ONGLETS = { profil: "Profil", voix: "Voix", autorisations: "Autorisations", applis: "Applis (bêta)", memoire: "Mémoire",
+                           confidentialite: "Confidentialité", comptes: "Comptes", accueil: "Matériel" };
+    let mode = "reglages", pages = PAGES_REGLAGES, i = 0, data = null, dernierFocus = null;
+    const page = nom => corps.querySelector(`section[data-page="${nom}"]`);
+    const note = t => { $("rgNote").textContent = t || ""; };
+
+    function remplir() {
+      const p = data.profil;
+      $("pPrenom").value = p.prenom || "";
+      $("pProno").value = p.prononciation || "";
+      $("pVille").value = p.ville || "";
+      corps.querySelectorAll('input[name="voix"]').forEach(r => r.checked = r.value === p.voix);
+      $("vEdge").innerHTML = "";
+      Object.entries(data.voix_edge).forEach(([id, nom]) => {
+        const o = document.createElement("option"); o.value = id; o.textContent = nom; o.selected = id === p.voix_edge;
+        $("vEdge").appendChild(o);
+      });
+      $("autos").innerHTML = "";
+      data.categories.forEach(c => {
+        const l = document.createElement("label");
+        const cb = document.createElement("input"); cb.type = "checkbox"; cb.dataset.cle = c.cle; cb.checked = !!p.autorisations[c.cle];
+        const b = document.createElement("b"); b.textContent = c.nom;
+        const sp = document.createElement("span"); sp.textContent = c.detail;
+        l.append(cb, b, sp); $("autos").appendChild(l);
+      });
+      $("cJournal").checked = !!p.journal_detaille;
+      corps.querySelectorAll(".dossier").forEach(n => n.textContent = data.donnees);
+    }
+
+    function lire() {
+      const autorisations = {};
+      $("autos").querySelectorAll("input[data-cle]").forEach(cb => autorisations[cb.dataset.cle] = cb.checked);
+      const v = corps.querySelector('input[name="voix"]:checked');
+      return { prenom: $("pPrenom").value, prononciation: $("pProno").value, ville: $("pVille").value,
+               voix: v ? v.value : "piper", voix_edge: $("vEdge").value, autorisations,
+               journal_detaille: $("cJournal").checked };
+    }
+
+    async function enregistrer(extra) {
+      const r = await post("/api/profil", Object.assign(lire(), extra || {}));
+      if (!r.ok) throw new Error(r.status);
+      data.profil = await r.json();
+      return data.profil;
+    }
+
+    async function diagnostic() {
+      const ul = $("diag");
+      let d;
+      try { d = await getJSON("/api/diagnostic"); } catch (e) { return; }
+      const lignes = [];
+      const add = (etat, nom, txt) => lignes.push([etat, nom, txt]);
+      if (d.gpu) add(d.gpu.vram_go >= 7.5 ? "ok" : "moyen", "Carte graphique",
+                     `${d.gpu.nom}, ${nf.format(d.gpu.vram_go)} Go` + (d.gpu.vram_go >= 7.5 ? "" : " : ça marche, en plus lent avec un gros modèle"));
+      else add("moyen", "Carte graphique", "pas de carte NVIDIA détectée : Argos marche, mais répond lentement");
+      if (d.ram_go) add(d.ram_go >= 15 ? "ok" : "moyen", "Mémoire vive", nf.format(d.ram_go) + " Go" + (d.ram_go >= 15 ? "" : " : 16 Go conseillés"));
+      if (d.ollama === null) add("manque", "Ollama", "introuvable : installe-le depuis ollama.com, puis relance Argos");
+      else if (!d.ollama.length) add("manque", "Modèle", "aucun modèle : lance « ollama pull gemma4:e4b »");
+      else add("ok", "Ollama", d.ollama.slice(0, 3).join(", "));
+      add(d.micro ? "ok" : "manque", "Micro", d.micro || "aucun micro trouvé : branche-en un, ou écris à Argos");
+      if (d.disque_libre_go !== undefined) add(d.disque_libre_go >= 15 ? "ok" : "moyen", "Disque", nf.format(Math.round(d.disque_libre_go)) + " Go libres");
+      ul.innerHTML = "";
+      lignes.forEach(([etat, nom, txt]) => {
+        const li = document.createElement("li"); li.className = etat;
+        const pt = document.createElement("i"); pt.className = "pt";
+        const n = document.createElement("span"); n.className = "nom"; n.textContent = nom;
+        const t = document.createElement("span"); t.textContent = txt;
+        li.append(pt, n, t); ul.appendChild(li);
+      });
+    }
+
+    // --- Applications (bêta) ---
+    const el = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt !== undefined) n.textContent = txt; return n; };
+    function plan(etapes) {
+      return etapes.map(e => e.action === "cliquer" ? `cliquer « ${e.cible} »`
+        : e.action === "ecrire" ? `écrire « ${e.texte} »` + (e.champ ? ` dans « ${e.champ} »` : "")
+        : e.action === "touche" ? `touche ${({ entree: "Entrée", echap: "Échap" })[e.touche] || e.touche}`
+        : `attendre ${e.secondes} s`).join(", puis ");
+    }
+    async function appelApplis(action, corps, bouton, attente) {
+      if (bouton) { bouton.disabled = true; }
+      note(attente || "…");
+      try {
+        const r = await (await post("/api/applis/" + action, corps)).json();
+        note(r.erreur || r.resultat || "");
+        return r;
+      } catch (e) { note("Argos ne répond pas."); return {}; }
+      finally { if (bouton) bouton.disabled = false; }
+    }
+    async function applis() {
+      let d;
+      try { d = await getJSON("/api/applis"); } catch (e) { return; }
+      $("apInactif").hidden = d.actif; $("apActif").hidden = !d.actif;
+      $("apInstallees").innerHTML = "";
+      d.installees.forEach(n => { const o = document.createElement("option"); o.value = n; $("apInstallees").appendChild(o); });
+      $("apRecApp").innerHTML = "";
+      d.fiches.forEach(f => { const o = document.createElement("option"); o.value = o.textContent = f.nom; $("apRecApp").appendChild(o); });
+      const liste = $("apListe"); liste.innerHTML = "";
+      if (!d.fiches.length) { liste.appendChild(el("p", "", "Aucune pour l'instant.")); return; }
+      d.fiches.forEach(f => {
+        const c = el("div", "ap-carte"), t = el("div", "ap-tete");
+        t.append(el("b", "", f.nom), el("small", "", `${f.elements.length} éléments, appris le ${f.appris}`));
+        c.appendChild(t);
+        if (f.description) c.appendChild(el("p", "", f.description));
+        if (f.idees && f.idees.length) c.appendChild(el("p", "", "Idées : " + f.idees.join(" ; ")));
+        (f.recettes || []).forEach(r => {
+          const row = el("div", "ap-recette"), nomr = el("span", "nom", r.nom + " ");
+          nomr.appendChild(el("span", "tag" + (r.verifiee ? " ok" : ""), r.verifiee ? "vérifiée" : "jamais lancée"));
+          const act = el("div", "actions");
+          const besoin = r.etapes.some(e => (e.texte || "").includes("{texte}"));
+          let champ = null;
+          if (besoin) { champ = el("input"); champ.type = "text"; champ.placeholder = "{texte}"; champ.setAttribute("aria-label", "Texte pour " + r.nom); act.appendChild(champ); }
+          const essai = el("button", "btn petit", "Essayer"); essai.type = "button";
+          essai.addEventListener("click", async () => { await appelApplis("essayer", { appli: f.nom, recette: r.nom, texte: champ ? champ.value : "" }, essai, "Argos fait la tâche…"); applis(); });
+          const sup = el("button", "btn petit danger", "Supprimer"); sup.type = "button";
+          sup.addEventListener("click", async () => { await appelApplis("supprimer_recette", { appli: f.nom, recette: r.nom }, sup); applis(); });
+          act.append(essai, sup);
+          row.append(nomr, act, el("span", "plan", plan(r.etapes)));
+          c.appendChild(row);
+        });
+        const bt = el("div", "ap-boutons");
+        const re = el("button", "btn petit", "Réapprendre"); re.type = "button";
+        re.addEventListener("click", async () => { await appelApplis("apprendre", { appli: f.nom }, re, "Argos relit " + f.nom + "…"); applis(); });
+        const ou = el("button", "btn petit danger", "Oublier cette application"); ou.type = "button";
+        ou.addEventListener("click", async () => {
+          if (ou.dataset.arme !== "1") { ou.dataset.arme = "1"; ou.textContent = "Confirmer l'oubli"; setTimeout(() => { ou.dataset.arme = ""; ou.textContent = "Oublier cette application"; }, 3000); return; }
+          await appelApplis("oublier", { appli: f.nom }, ou); applis();
+        });
+        bt.append(re, ou); c.appendChild(bt);
+        liste.appendChild(c);
+      });
+    }
+    $("apAccord").addEventListener("change", () => { $("apActiver").disabled = !$("apAccord").checked; });
+    $("apActiver").addEventListener("click", async () => {
+      try { await post("/api/profil", { autorisations: { apprentissage: true, piloter: true } }); data = await getJSON("/api/profil"); remplir(); note("Bêta activée."); applis(); }
+      catch (e) { note("Activation impossible."); }
+    });
+    $("apApprendre").addEventListener("click", async () => {
+      const n = $("apNom").value.trim();
+      if (!n) { note("Écris le nom de l'application."); $("apNom").focus(); return; }
+      await appelApplis("apprendre", { appli: n }, $("apApprendre"), "Argos ouvre et lit " + n + "… (environ 30 s)");
+      applis();
+    });
+    $("apRecEnregistrer").addEventListener("click", async () => {
+      const appli = $("apRecApp").value, nom = $("apRecNom").value.trim(), etapes = $("apRecEtapes").value.trim();
+      if (!appli || !nom || !etapes) { note("Il faut une application, un nom et des étapes."); return; }
+      const r = await appelApplis("recette", { appli, nom, etapes: etapes.split("\n").join(" > "), phrases: $("apRecPhrases").value }, $("apRecEnregistrer"));
+      if (r.resultat && !r.resultat.startsWith("ÉCHEC")) { $("apRecNom").value = ""; $("apRecEtapes").value = ""; $("apRecPhrases").value = ""; }
+      applis();
+    });
+
+    async function memoire() {
+      try { $("mTexte").value = (await getJSON("/api/memoire")).texte; } catch (e) {}
+    }
+
+    function afficher() {
+      const nom = pages[i];
+      corps.querySelectorAll("section[data-page]").forEach(s => s.hidden = s.dataset.page !== nom);
+      if (mode === "assistant") {
+        $("rgTitre").textContent = page(nom).dataset.titre;
+        $("rgEtape").textContent = `Étape ${i + 1} sur ${pages.length}`;
+        $("rgPrec").hidden = i === 0;
+        $("rgSuiv").textContent = i === pages.length - 1 ? "Commencer" : "Continuer";
+        $("rgFermer").textContent = "Plus tard";
+        if (nom === "fin") {
+          const pr = $("pPrenom").value.trim();
+          $("finTexte").textContent = (pr ? `Enchanté, ${pr}. ` : "") + "Argos est configuré.";
+        }
+      } else {
+        $("rgTitre").textContent = "Réglages";
+        $("rgEtape").textContent = "";
+        $("rgPrec").hidden = true;
+        $("rgSuiv").textContent = "Enregistrer";
+        $("rgFermer").textContent = "Fermer";
+        onglets.querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.page === nom)));
+      }
+      $("rgSuiv").hidden = mode === "reglages" && (nom === "memoire" || nom === "applis");
+      if (nom === "accueil") diagnostic();
+      if (nom === "memoire") memoire();
+      if (nom === "applis") applis();
+      corps.scrollTop = 0;
+      note("");
+    }
+
+    async function ouvrir(m) {
+      mode = m || "reglages";
+      pages = mode === "assistant" ? PAGES_ASSISTANT : PAGES_REGLAGES;
+      i = 0;
+      try { data = await getJSON("/api/profil"); } catch (e) { return; }
+      remplir();
+      onglets.hidden = mode === "assistant";
+      onglets.innerHTML = "";
+      if (mode === "reglages") pages.forEach((p, k) => {
+        const b = document.createElement("button"); b.type = "button"; b.role = "tab"; b.dataset.page = p;
+        b.textContent = NOMS_ONGLETS[p]; b.addEventListener("click", () => { i = k; afficher(); });
+        onglets.appendChild(b);
+      });
+      dernierFocus = document.activeElement;
+      rg.hidden = false;
+      afficher();
+      (corps.querySelector("section:not([hidden]) input, section:not([hidden]) button") || $("rgSuiv")).focus();
+    }
+
+    function fermer() {
+      rg.hidden = true;
+      if (dernierFocus) dernierFocus.focus();
+    }
+
+    $("rgSuiv").addEventListener("click", async () => {
+      try {
+        if (mode === "reglages") { await enregistrer(); note("Enregistré."); return; }
+        if (pages[i] === "profil" && !$("pPrenom").value.trim()) { note("Dis-moi au moins ton prénom."); $("pPrenom").focus(); return; }
+        if (i < pages.length - 1) { await enregistrer(); i++; afficher(); return; }
+        await enregistrer({ configure: true });
+        fermer();
+      } catch (e) { note("Argos ne répond pas : enregistrement impossible."); }
+    });
+    $("rgPrec").addEventListener("click", () => { if (i > 0) { i--; afficher(); } });
+    $("rgFermer").addEventListener("click", fermer);
+    rg.addEventListener("keydown", e => { if (e.key === "Escape") fermer(); });
+    $("openSettings").addEventListener("click", () => ouvrir("reglages"));
+
+    async function ecouter(texte) {
+      try { await enregistrer(); await post("/api/dire", { texte }); note("Écoute…"); }
+      catch (e) { note("Argos ne peut pas parler pour l'instant."); }
+    }
+    $("pEcouter").addEventListener("click", () => {
+      const pr = $("pPrenom").value.trim();
+      ecouter(pr ? `Bonjour ${pr}, je suis Argos.` : "Bonjour, je suis Argos.");
+    });
+    $("vEcouter").addEventListener("click", () => ecouter("Voici ma voix. Je suis prêt quand tu veux."));
+    $("mEnregistrer").addEventListener("click", async () => {
+      try {
+        const r = await (await post("/api/memoire", { texte: $("mTexte").value })).json();
+        note(r.refusees ? `Enregistré. ${r.refusees} ligne(s) refusée(s) : données sensibles.` : "Mémoire enregistrée.");
+        memoire();
+      } catch (e) { note("Enregistrement impossible."); }
+    });
+    corps.querySelectorAll("[data-effacer]").forEach(b => b.addEventListener("click", async () => {
+      if (b.dataset.arme !== "1") {
+        b.dataset.arme = "1"; const t = b.textContent; b.textContent = "Confirmer : effacer " + t.toLowerCase();
+        setTimeout(() => { b.dataset.arme = ""; b.textContent = t; }, 3000);
+        return;
+      }
+      try { await post("/api/effacer", { quoi: b.dataset.effacer }); note("Effacé."); if (b.dataset.effacer === "memoire") memoire(); }
+      catch (e) { note("Effacement impossible."); }
+    }));
+    return { ouvrir, ouvert: () => !rg.hidden };
+  })();
+
+  setState("idle");
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

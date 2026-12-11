@@ -1,0 +1,4 @@
+# Whisper sur carte graphique NVIDIA (environ 1,5 Go). Installé seulement si nvidia-smi répond.
+nvidia-cublas-cu12==12.9.2.10
+nvidia-cudnn-cu12==9.28.1.4
+nvidia-cuda-runtime-cu12==12.9.79

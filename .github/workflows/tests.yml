@@ -1,0 +1,46 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hors-ligne:
+    name: Tests hors ligne (Python ${{ matrix.python }})
+    # Argos ne tourne que sous Windows : les tests appellent l'API Windows (ctypes.windll, winreg).
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.14"]          # version minimale annoncée, version testée
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      # Seules ces deux bibliothèques servent aux tests hors ligne (micro, modèle et agent-desktop sont
+      # simulés). Les versions viennent de requirements.txt pour ne pas diverger.
+      - name: Dépendances
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install (Select-String -Path installation/requirements.txt -Pattern '^(numpy|python-docx)==').Line
+      - name: Tests
+        shell: pwsh
+        run: |
+          $echecs = 0
+          foreach ($t in "profil_securite", "apprentissage", "memoire", "corrections", "ameliorations") {
+            Write-Host "::group::test_$t"
+            python "tests/test_$t.py"
+            if ($LASTEXITCODE -ne 0) { $echecs++; Write-Host "::error::test_$t a échoué" }
+            Write-Host "::endgroup::"
+          }
+          exit $echecs

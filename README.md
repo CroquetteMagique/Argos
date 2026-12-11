@@ -1,5 +1,7 @@
 # Argos
 
+[![Tests](https://github.com/CroquetteMagique/Argos/actions/workflows/tests.yml/badge.svg)](https://github.com/CroquetteMagique/Argos/actions/workflows/tests.yml)
+
 Assistant vocal pour Windows qui tourne sur ton PC. Tu dis « OK Argos », tu lui parles, il agit : ouvrir une application, écrire un document Word, lancer un minuteur, lire la météo, préparer un message WhatsApp… Il comprend ta voix avec Whisper, réfléchit avec un modèle de langage local (Ollama) et ne fait que ce que tu as autorisé.
 
 ![Interface d'Argos](docs/captures/interface.png)
@@ -149,7 +151,7 @@ Depuis le dossier d'Argos, sans micro ni Ollama (tout est simulé, les données 
 for %t in (profil_securite apprentissage memoire corrections ameliorations) do .venv\Scripts\python.exe tests\test_%t.py
 ```
 
-Les autres scripts de `tests\` pilotent les vraies applications, le vrai modèle ou le micro : ce sont des diagnostics, à lancer à la main.
+GitHub Actions les relance à chaque envoi sur `main` (Windows, Python 3.12 et 3.14). Les autres scripts de `tests\` pilotent les vraies applications, le vrai modèle ou le micro : ce sont des diagnostics, à lancer à la main.
 
 ## Désinstaller
 

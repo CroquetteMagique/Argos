@@ -107,11 +107,16 @@ Le code vit dans le dossier d'Argos. Tout ce qui t'appartient vit dans **`%APPDA
 - la météo, une recherche Wikipédia ou web : ta question seulement ;
 - la voix Microsoft, si tu la choisis : le texte des réponses ;
 - Gmail et Agenda, si tu les relies : les échanges avec Google ;
-- le mode ElevenLabs, si tu l'actives : toute la conversation.
+- le mode ElevenLabs, si tu l'actives : toute la conversation ;
+- la recherche de mises à jour : une requête à GitHub au démarrage puis toutes les 6 heures, sans aucune donnée (`ARGOS_MAJ=false` dans `.env` pour la couper).
 
 **La mémoire** : Argos retient ce que tu lui demandes (« retiens que je préfère les réponses courtes »). Tu la lis, la corriges ou l'effaces dans Réglages, Mémoire, ou à l'oral (« oublie… »). Il refuse les mots de passe, codes, numéros de carte, IBAN et numéros de sécurité sociale : c'est un fichier texte, pas un coffre-fort.
 
 **Les journaux** : `argos.log` (fonctionnement) tourne tout seul au-delà de 2 Mo. Le journal détaillé (`reflexion.log`, la réflexion du modèle et le résultat de chaque outil) est désactivé par défaut.
+
+## Mises à jour
+
+Quand une nouvelle version est publiée, un panneau s'ouvre dans l'interface avec ses nouveautés. **Installer et redémarrer** télécharge la version depuis GitHub, remplace les fichiers qui ont changé, met à jour les bibliothèques si besoin, puis relance Argos. Tes réglages et tes données (`%APPDATA%\Argos`) ne sont pas touchés. **Plus tard** ferme le panneau ; le bouton doré en bas du panneau de droite le rouvre. Si tu as installé Argos avec `git clone`, le panneau s'affiche aussi, mais la mise à jour se fait avec `git pull`.
 
 ## Sécurité
 

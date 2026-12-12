@@ -194,6 +194,9 @@
   }
   .btn-act svg { width: 16px; height: 16px; flex: none; }
   .btn-act:hover { background: rgba(109, 139, 255, 0.14); border-color: var(--sapphire); }
+  .btn-act.maj { grid-column: 1 / -1; color: var(--gold); border-color: rgba(244, 199, 107, 0.35); background: rgba(244, 199, 107, 0.07); }
+  .btn-act.maj:hover { border-color: var(--gold); background: rgba(244, 199, 107, 0.14); }
+  .btn-act[hidden] { display: none; }
   .btn-act.danger { color: #fda4af; border-color: rgba(251, 113, 133, 0.3); background: rgba(251, 113, 133, 0.06); }
   .btn-act.danger:hover, .btn-act.danger.armed { background: rgba(251, 113, 133, 0.16); border-color: var(--rose); color: #fff; }
 
@@ -274,6 +277,7 @@
              border-top: 1px solid var(--line); }
   .rg-pied .note { font-size: 12px; color: var(--bone-faint); }
   .rg-pied .boutons { display: flex; gap: 10px; margin-left: auto; }
+  .maj-notes { white-space: pre-line; font-size: 14px; line-height: 1.6; color: var(--bone-dim); margin-top: 12px; }
   .effacer { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   /* Applications (bêta) */
   .beta {
@@ -367,6 +371,10 @@
     <p class="note" id="uNote" hidden></p>
   </section>
   <div class="panel-actions">
+    <button class="btn-act maj" id="openMaj" type="button" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+      <span id="openMajLabel">Mise à jour disponible</span>
+    </button>
     <button class="btn-act" id="openSettings" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
       Réglages
@@ -516,6 +524,24 @@
         <button class="btn" type="button" id="rgPrec">Retour</button>
         <button class="btn plein" type="button" id="rgSuiv">Continuer</button>
       </div>
+    </footer>
+  </div>
+</div>
+
+<div class="rg" id="maj" hidden role="dialog" aria-modal="true" aria-labelledby="majTitre">
+  <div class="rg-carte">
+    <header class="rg-tete">
+      <h2 id="majTitre">Mise à jour</h2>
+      <span class="rg-etape" id="majVersions"></span>
+      <button class="rg-fermer" id="majFermer" type="button">Plus tard</button>
+    </header>
+    <div class="rg-corps">
+      <p id="majDate"></p>
+      <div class="maj-notes" id="majNotes"></div>
+    </div>
+    <footer class="rg-pied">
+      <span class="note" id="majNote" role="status" aria-live="polite"></span>
+      <div class="boutons"><button class="btn plein" type="button" id="majInstaller">Installer et redémarrer</button></div>
     </footer>
   </div>
 </div>
@@ -715,6 +741,8 @@
       case "profil":
         if (!ev.configure && !Reglages.ouvert()) Reglages.ouvrir("assistant");
         break;
+      case "maj": Maj.afficher(ev); break;
+      case "maj_etat": Maj.etat(ev); break;
       case "latency": $("latency").textContent = ev.ms + " ms"; break;
       case "session":
         S.sessionStart = ev.active ? Date.now() : null;
@@ -1334,6 +1362,42 @@
       catch (e) { note("Effacement impossible."); }
     }));
     return { ouvrir, ouvert: () => !rg.hidden };
+  })();
+
+  // ---------- Mise à jour (Release GitHub) ----------
+  const Maj = (() => {
+    const fen = $("maj");
+    let vue = null;
+    function ouvrir() { fen.hidden = false; $("majInstaller").focus(); }
+    function fermer() { fen.hidden = true; }
+    function afficher(info) {
+      const nouvelle = !vue || vue.version !== info.version;
+      vue = info;
+      $("majTitre").textContent = info.titre;
+      $("majVersions").textContent = `${info.actuelle} → ${info.version}`;
+      $("majDate").textContent = info.date ? "Publiée le " + new Date(info.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) + "." : "";
+      $("majNotes").textContent = info.notes || "Pas de détail pour cette version.";
+      $("majInstaller").hidden = info.git;
+      $("majNote").textContent = info.git ? "Copie Git : mets à jour avec « git pull »." : "Tes réglages et tes données sont conservés.";
+      $("openMaj").hidden = false;
+      $("openMajLabel").textContent = "Mise à jour " + info.version + " disponible";
+      if (nouvelle && !Reglages.ouvert()) ouvrir();
+    }
+    function etat(ev) {
+      $("majNote").textContent = ev.texte;
+      $("majInstaller").disabled = !ev.erreur;
+      if (!fen.hidden || ev.erreur) ouvrir();
+    }
+    $("majInstaller").addEventListener("click", async () => {
+      $("majInstaller").disabled = true;
+      $("majNote").textContent = "Préparation…";
+      try { const r = await post("/api/maj"); if (!r.ok) throw new Error(r.status); }
+      catch (e) { $("majNote").textContent = "Argos ne répond pas : mise à jour impossible."; $("majInstaller").disabled = false; }
+    });
+    $("majFermer").addEventListener("click", fermer);
+    fen.addEventListener("keydown", e => { if (e.key === "Escape") fermer(); });
+    $("openMaj").addEventListener("click", ouvrir);
+    return { afficher, etat };
   })();
 
   setState("idle");

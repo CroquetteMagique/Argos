@@ -38,6 +38,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from dotenv import load_dotenv
 
+import argos_maj
 import argos_profil as profil
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -142,6 +143,7 @@ class Interface:
         self.state = "idle"
         self.session_active = False
         self.usage = None
+        self.maj = None                   # mise à jour disponible (argos_maj.verifier)
         self.server = self._start_server()      # lève OSError si Argos tourne déjà
 
     # --- diffusion des événements ---
@@ -193,6 +195,8 @@ class Interface:
         yield {"type": "profil", "configure": bool(p.get("configure")), "prenom": p.get("prenom", "")}
         if self.usage:
             yield {"type": "usage", **self.usage}
+        if self.maj:
+            yield {"type": "maj", **self.maj}
         if self.session_active:
             yield {"type": "session", "active": True}
         yield {"type": "state", "value": self.state}
@@ -282,6 +286,12 @@ class Interface:
                         self.send_error(503)
                         return
                     self._json(ui.on_applis(path.rsplit("/", 1)[1], body))
+                elif path == "/api/maj":
+                    if not ui.maj or ui.maj.get("git"):
+                        self.send_error(409)
+                        return
+                    threading.Thread(target=installer_maj, args=(ui,), daemon=True).start()
+                    self._ok()
                 elif path == "/api/dire":
                     if ui.on_say is None:
                         self.send_error(503)
@@ -511,6 +521,37 @@ def shutdown(ui):
     winsound.Beep(330, 180)
     log("Argos hors ligne.")
     os._exit(0)
+
+
+# ---------- Mises à jour (Releases GitHub, voir argos_maj.py) ----------
+
+def maj_loop(ui):
+    if os.getenv("ARGOS_MAJ", "true").lower() != "true":
+        return
+    while True:
+        try:
+            info = argos_maj.verifier()
+            if info and info != ui.maj:
+                ui.maj = info
+                ui.publish(type="maj", **info)
+                log(f"[mise à jour] version {info['version']} disponible (installée : {argos_maj.VERSION}).")
+        except Exception as e:
+            log(f"[mise à jour] vérification impossible : {e}")
+        time.sleep(6 * 3600)
+
+
+def installer_maj(ui):
+    etape = lambda texte: ui.publish(type="maj_etat", texte=texte)
+    try:
+        changes = argos_maj.installer(ui.maj, etape)
+    except Exception as e:
+        log(f"[mise à jour] échec : {e}")
+        ui.publish(type="maj_etat", texte=f"Échec de la mise à jour : {e}", erreur=True)
+        return
+    log(f"[mise à jour] version {ui.maj['version']} installée ({len(changes)} fichiers). Redémarrage.")
+    etape("Installée. Argos redémarre…")
+    argos_maj.relancer()
+    shutdown(ui)
 
 
 # ---------- Consommation ElevenLabs ----------
@@ -844,6 +885,8 @@ def main():
         except Exception as e:
             log(f"[barre des tâches] raccourcis non modifiés : {e}")
     threading.Thread(target=tag_links, daemon=True).start()
+
+    threading.Thread(target=maj_loop, args=(ui,), daemon=True).start()
 
     phrase_box = ["…"]
     worker = threading.Thread(target=argos_loop, args=(ui, wake_event, args, phrase_box), daemon=True)

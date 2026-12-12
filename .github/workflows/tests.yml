@@ -37,7 +37,7 @@ jobs:
         shell: pwsh
         run: |
           $echecs = 0
-          foreach ($t in "profil_securite", "apprentissage", "memoire", "corrections", "ameliorations") {
+          foreach ($t in "profil_securite", "apprentissage", "memoire", "corrections", "ameliorations", "maj") {
             Write-Host "::group::test_$t"
             python "tests/test_$t.py"
             if ($LASTEXITCODE -ne 0) { $echecs++; Write-Host "::error::test_$t a échoué" }

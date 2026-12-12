@@ -102,7 +102,7 @@ def main():
                         seg, _ = whisper.transcribe(
                             r[3].astype(np.float32) / 32768.0, language="fr", beam_size=1,
                             condition_on_previous_text=False, vad_filter=False,
-                            initial_prompt="Conversation en français avec Argos, l'assistant d'Antoine. Noms : Argos, Word.",
+                            initial_prompt="Conversation en français avec Argos, l'assistant de Léa. Noms : Argos, Word.",
                             hotwords="Argos, Word")
                         heard = " ".join(x.text.strip() for x in seg).strip()
                         f, rr = match_wake(heard)
